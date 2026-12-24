@@ -1,0 +1,15 @@
+# OS artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors / IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Temporary / scratch files
+*.log
+tmp/
+_scratch/
