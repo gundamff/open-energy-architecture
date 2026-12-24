@@ -15,4 +15,3 @@
 | [ADR-007](ADR-007-abandon-generic-relation-edges.md) | 为什么放弃万能关系边并回归客户有界上下文 | `json1/json2` 万能边在复杂商业合同与授权场景的失效反思 | ✅ Wave 2 |
 | [ADR-008](ADR-008-reverse-spi-settlement-v2.md) | 结算引擎 V2 的反向 SPI 倒置设计 | 避免基础平台吞并业务主数据，强制 `retries=0` 与草稿幂等 | ✅ Wave 2 |
 | [ADR-009](ADR-009-three-layer-stateless-pricing-engine.md) | 计价规则与数据装配的三层彻底分离 | 无状态条件集计价求值器与时序查库解耦 | ✅ Wave 2 |
-| [ADR-010](ADR-010-right-sized-middleware-free-measurement-center.md) | 十万点电网量测中心的去中间件化实践 | 用 TSDB/PG 原生能力替代冗余消息队列与多套缓存 | ✅ Wave 2 |

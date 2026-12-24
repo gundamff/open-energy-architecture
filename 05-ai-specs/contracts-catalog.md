@@ -293,7 +293,7 @@ POST   /{apiVersion}/algorithms/{name}/predict
 
 ---
 
-## 8. 市场交易、无状态计价、反向 SPI 结算与工业量测
+## 8. 市场交易、无状态计价与反向 SPI 结算
 
 ### 8.1 交易数据中介层 SPI
 ```text
@@ -337,25 +337,3 @@ interface CollectedDataPullSPI {
 }
 // 费用项参数绑定 sourceType ∈ { COLLECTED, FEE_ITEM, PRICE, SYS_CONFIG, MARKET }
 ```
-
-### 8.4 双轨工业量测与 8-bit 质量位图
-```json
-{
-  "DeviceWideSnapshot": {
-    "table": "st_dev_xfmr",
-    "ts": "2026-12-24T10:00:00Z",
-    "deviceId": "xfmr-01",
-    "p_mw": 42.3,
-    "q_mvar": 5.1,
-    "sw_state": 1,
-    "qds_bitmap": 0
-  },
-  "ForecastDualTimestamp": {
-    "issue_tm": "2026-12-23T16:00:00Z",
-    "target_tm": "2026-12-24T10:00:00Z",
-    "series": "system_load_mw",
-    "value": 3180.5
-  }
-}
-```
-> `qds_bitmap`（8-bit `TINYINT`）位语义对齐 IEC 60870-5-104 QDS：`OV`（溢出）/ `BL`（闭锁）/ `SB`（替代）/ `NT`（非当前）/ `IV`（无效）/ `LT`（本地）/ `ES`（估算）。

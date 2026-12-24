@@ -75,7 +75,7 @@
 
 ---
 
-## 市场、计价、结算与工业量测域（Market, Pricing, Settlement & Measurement）
+## 市场、计价与结算域（Market, Pricing & Settlement）
 
 | 术语 | 精确定义 | 易混对比 |
 | :--- | :--- | :--- |
@@ -83,7 +83,3 @@
 | **PriceCombo（条件集电价元模型）** | 将各类电价与多能源费率抽象为 `AND/OR` 条件集（`RANGE` 区间 / `ENUMERATION` 枚举）到单价的映射集合。 | 覆盖分时、阶梯、季节、区域与电压档位，无需一费率一表。 |
 | **Stateless Pricing Engine（无状态计价引擎）** | 纯规则求值器（`calculate` / `simulate`），严禁访问时序库或感知资产拓扑，返回总价与可解释明细。 | 与数据装配层、结算任务层严格三层分离。 |
 | **Reverse-SPI Settlement（反向 SPI 结算）** | 结算中心不吞并业务主数据，而是反向调用业务域暴露的 `SubjectTree` 与 `CollectedDataPull` 接口拉取主体与区间事实数据。 | 触发 RPC 强制 `retries = 0`，防重复出账。 |
-| **Dual-Track Measurement Modeling（双轨量测建模）** | 设备宽表（按设备类别共置遥测与状态，毫秒级还原断面）与测点窄表（覆盖全部原始及非设备点）并行存储、每日离线对账。 | 兼顾查询性能与源端完整性校验。 |
-| **Three-Segment Discrete Snapshot（遥信三段式快照）** | 变位即写 + 周期性 `SUBSTITUTED` 心跳补帧 + 每日午夜全量核对修正。 | 防止静默状态误判为同步中断。 |
-| **Dual-Timestamp Forecast（双时间戳预测表）** | 以 `(issue_tm, target_tm)`（发布时刻 × 目标时刻）双时间戳键控预测曲线，保留多版本预测历史。 | 支撑严谨的事后滚动评估与审计。 |
-| **8-bit QDS Bitmap（8-bit 质量位图）** | 对齐 IEC 60870-5-104 QDS 规范的紧凑单字节位图，编码溢出/闭锁/替代/非当前/无效等质量状态。 | 消除冗长分散的多个布尔状态列。 |

@@ -87,10 +87,9 @@
 
 ---
 
-## 10. 务实演进胜过过度拆分（Evolutionary Consolidation & Right-Sized Stacks）
+## 10. 务实演进胜过过度拆分（Evolutionary Consolidation & Strangler-Fig Migration）
 
-- **反模式**：盲目追求“微服务数量多”或“中间件越重越高级”，放任字典/配置/树拓扑分裂成 3 套孤岛、让独立告警服务每条消息查库产生 N+1 瓶颈、或在十万点规模场景硬堆重型消息队列与多套缓存。
+- **反模式**：盲目追求“微服务数量多”，放任字典/配置/树拓扑分裂成 3 套孤岛、让独立告警服务每条消息查库产生 N+1 瓶颈。
 - **设计原则**：架构必须随演进阶段果断做减法：
   - 当两类服务共享同一执行骨架构成性能瓶颈时（如告警与公式计算），**果断合并**（见 [ADR-004](../03-adr/ADR-004-unify-alarms-into-declarative-compute.md)）；
-  - 当多个基础域共享同一元模型时（字典 + 配置 + 树拓扑），用**绞杀者模式（Strangler Fig）适配器**平滑收口（见 [ADR-002](../03-adr/ADR-002-schema-hub-consolidation.md)）；
-  - 在明确规模边界内敢于精简技术栈，让存储/内核原生能力替代冗余中间件。
+  - 当多个基础域共享同一元模型时（字典 + 配置 + 树拓扑），用**绞杀者模式（Strangler Fig）适配器**平滑收口（见 [ADR-002](../03-adr/ADR-002-schema-hub-consolidation.md)）。
