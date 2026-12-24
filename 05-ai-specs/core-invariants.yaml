@@ -1,6 +1,6 @@
 version: "1.0"
 blueprint: "open-energy-architecture"
-description: "Machine-readable architectural invariants across all 8 core pillars (Wave 1 + Wave 2) for AI Coding Agents and architecture reviews."
+description: "Machine-readable architectural invariants across all 8 core pillars for AI Coding Agents and architecture reviews."
 
 domains:
   acquisition:

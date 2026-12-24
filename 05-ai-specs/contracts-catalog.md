@@ -1,6 +1,6 @@
 # 技术无关抽象契约目录（Contracts Catalog）
 
-本文以**语言无关的伪代码接口与结构化信封**呈现 Wave 1 七大核心域的关键契约，方便 AI Agent 或研发团队直接映射为 Java / Go / Python / Rust / TypeScript 接口、Protobuf 或 OpenAPI 定义。
+本文以**语言无关的伪代码接口与结构化信封**呈现八大核心域的关键契约，方便 AI Agent 或研发团队直接映射为 Java / Go / Python / Rust / TypeScript 接口、Protobuf 或 OpenAPI 定义。
 
 ---
 
