@@ -20,7 +20,7 @@
 flowchart TB
     subgraph L6["L6 · 业务编排与市场层"]
         VPP["07 · 能力驱动 VPP 与场景编排"]
-        MKT["08 · 市场交易 / 无状态计价 / 结算 (Wave 2)"]
+        MKT["08 · 市场交易 / 无状态计价 / 结算 / 量测"]
     end
 
     subgraph L5["L5 · 智能计算与算法层（双向声明式）"]
@@ -49,7 +49,7 @@ flowchart TB
     VPP --> ALGO
     VPP --> DEV
     VPP --> META
-    VPP -. "协同 (Wave 2)" .-> MKT
+    VPP -. "协同与结算" .-> MKT
     CALC --> DATA
     CALC --> META
     ALGO --> DATA
@@ -102,10 +102,10 @@ erDiagram
 | [02-domains/05-declarative-compute/](02-domains/05-declarative-compute/README.md) | 声明式流批一体计算 | 4 阶段正交算子、动态订阅调谐、双时钟、宽限窗口、迟滞背压、DAG 补算 | ✅ Wave 1 |
 | [02-domains/06-declarative-algorithm/](02-domains/06-declarative-algorithm/README.md) | 声明式算法目录与运行 | Catalog/Runtime 双平面、同构 OpenAPI 接入、因果防泄露、不可行性诊断 | ✅ Wave 1 |
 | [02-domains/07-vpp-capability-scene/](02-domains/07-vpp-capability-scene/README.md) | 能力驱动 VPP 与场景编排 | 业务拓扑能力 + 物理调度能力双正交抽象、4 层指令防火墙、风险分级审批 | ✅ Wave 1 |
-| [02-domains/08-market-pricing-settle/](02-domains/08-market-pricing-settle/README.md) | 市场交易、计价与结算 | 交易中介层、无状态计价、反向 SPI 结算 V2、去中间件化量测中心 | 🚧 Wave 2 |
-| [03-adr/](03-adr/README.md) | 架构决策记录（ADR） | 6 篇 Wave 1 核心决策与权衡（含真实合并与重构教训） | ✅ Wave 1 |
-| [04-playbooks/](04-playbooks/README.md) | 端到端场景演练 | 96 点出清穿透 8 层、新增工业协议、历史补算复跑等端到端走查 | 🚧 Wave 2 |
-| [05-ai-specs/](05-ai-specs/README.md) | AI-Ready 规范包 | 机器可读不变式 YAML、技术无关契约目录、AI 启动实现提示词模板 | ✅ Wave 1 |
+| [02-domains/08-market-pricing-settle/](02-domains/08-market-pricing-settle/README.md) | 市场交易、计价、结算与量测 | 交易中介层、无状态计价、反向 SPI 结算 V2、去中间件化量测中心 | ✅ Wave 2 |
+| [03-adr/](03-adr/README.md) | 架构决策记录（ADR） | 10 篇实战核心决策与权衡（含合并、重构与去中间件化反思） | ✅ 全部完成 |
+| [04-playbooks/](04-playbooks/README.md) | 端到端场景演练 | 96 点出清穿透 8 层、新增工业协议、历史补算复跑 3 大剧本 | ✅ Wave 2 |
+| [05-ai-specs/](05-ai-specs/README.md) | AI-Ready 规范包 | 9 大域 42 条机器可读不变式 YAML、全栈抽象契约与提示词模板 | ✅ 全部完成 |
 
 ---
 

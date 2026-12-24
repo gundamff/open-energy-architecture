@@ -290,3 +290,72 @@ POST   /{apiVersion}/algorithms/{name}/predict
   }
 }
 ```
+
+---
+
+## 8. 市场交易、无状态计价、反向 SPI 结算与工业量测
+
+### 8.1 交易数据中介层 SPI
+```text
+interface TradingCenterClient {
+  supports(centerId: string) -> bool
+  fetch(config: ExchangeConfig, dataType: string, params: Map) -> List<RawDataMessage>
+}
+
+interface Forwarder {
+  supports(targetType: string) -> bool   // "kafka" | "http" | "rpc"
+  forward(target: ForwardTarget, messages: List<RawDataMessage>) -> ForwardResult
+}
+```
+
+### 8.2 无状态计价引擎契约（严禁查时序库）
+```json
+{
+  "PriceRequest": {
+    "businessId": "biz-retail-01",
+    "programmeCode": "tou-industrial-2026",
+    "asOfTime": "2026-12-24T10:00:00Z",
+    "context": { "voltageLevel": "10kV", "season": "WINTER" },
+    "quantities": [{ "bucket": "PEAK", "value": 1250.5, "unit": "kWh" }]
+  },
+  "PriceResult": {
+    "totalAmount": 1125.45,
+    "breakdown": [{ "bucket": "PEAK", "rate": 0.90, "amount": 1125.45 }],
+    "explain": ["Matched RANGE [08:00,11:00) AND ENUM season=WINTER"]
+  }
+}
+```
+
+### 8.3 反向 SPI 结算 V2 与 5 类参数源绑定
+```text
+// 业务域宿主实现，结算中心调用（触发 RPC 强制 retries = 0）
+interface SubjectTreeSPI {
+  fetchSubjectTree(periodId: string, scopeRef: string) -> List<SubjectNode> // leaf=true -> subjectId
+}
+interface CollectedDataPullSPI {
+  pullMetrics(periodId: string, subjectIds: List<string>, dataKeys: List<string>) -> Map<subjectId, Map<dataKey, decimal>>
+}
+// 费用项参数绑定 sourceType ∈ { COLLECTED, FEE_ITEM, PRICE, SYS_CONFIG, MARKET }
+```
+
+### 8.4 双轨工业量测与 8-bit 质量位图
+```json
+{
+  "DeviceWideSnapshot": {
+    "table": "st_dev_xfmr",
+    "ts": "2026-12-24T10:00:00Z",
+    "deviceId": "xfmr-01",
+    "p_mw": 42.3,
+    "q_mvar": 5.1,
+    "sw_state": 1,
+    "qds_bitmap": 0
+  },
+  "ForecastDualTimestamp": {
+    "issue_tm": "2026-12-23T16:00:00Z",
+    "target_tm": "2026-12-24T10:00:00Z",
+    "series": "system_load_mw",
+    "value": 3180.5
+  }
+}
+```
+> `qds_bitmap`（8-bit `TINYINT`）位语义对齐 IEC 60870-5-104 QDS：`OV`（溢出）/ `BL`（闭锁）/ `SB`（替代）/ `NT`（非当前）/ `IV`（无效）/ `LT`（本地）/ `ES`（估算）。
