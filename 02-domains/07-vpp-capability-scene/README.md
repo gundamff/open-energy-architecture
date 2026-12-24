@@ -37,7 +37,40 @@ flowchart TB
 
 ## 2. 业务拓扑能力层：零代码适配多区域电力市场
 
+### 2.0 业务对象全景关系图
+
+```mermaid
+erDiagram
+    Market ||--o{ MarketConfiguration : "defines trading rules"
+    MarketConfiguration ||--|| StructureTemplate : "binds tree blueprint"
+    StructureTemplate ||--o{ AbilityBinding : "assigns AbilityType"
+    MarketConfiguration ||--o{ EventTreeSnapshot : "clones and prunes"
+    EventTreeSnapshot ||--o{ DecomposedTarget : "breaks down curve"
+    DecomposedTarget ||--|| ExecutionGraph : "builds dispatch DAG"
+    ExecutionGraph ||--|{ ExecutionNode : "ordered by condition edge"
+    ExecutionNode }o--o| CommandTemplate : "binds functionTag"
+    ExecutionGraph ||--|| RiskApproval : "evaluates weighted score"
+```
+
 ### 2.1 按能力寻址，而非按写死层级寻址
+
+同一套业务代码无需任何 `if (market == ...)` 分支，即可通过 `collectAbilityNodes(project, abilityType)` 零代码适配截然不同的市场组织层级：
+
+```mermaid
+flowchart TB
+    subgraph MKTA["区域市场 A (户号级结算)"]
+        A1["聚合商 [DECLARE]"] --> A2["企业 [RESPOND_INVITATION]"] --> A3["场站 [ADJUST]"] --> A4["户号 [SETTLEMENT]"]
+    end
+
+    subgraph MKTB["区域市场 B (场站级结算)"]
+        B1["聚合商 [DECLARE, RESPOND_INVITATION]"] --> B2["场站 [ADJUST, SETTLEMENT]"]
+    end
+
+    CODE["同一套业务流程引擎: collectAbilityNodes(abilityType)"]
+    MKTA -. "按标签动态寻址" .-> CODE
+    MKTB -. "按标签动态寻址" .-> CODE
+```
+
 不同区域电力市场的聚合与结算粒度差异极大：
 - 市场 A 在**户号层**结算、在**企业层**响应邀约；
 - 市场 B 在**场站层**结算、在**聚合商层**统一申报与出清。
@@ -110,6 +143,36 @@ VPP 系统中最常见的致命混同，是把业务侧的“发布/确认目标
 ---
 
 ## 4. 全生命周期编排与场景扩展
+
+### 端到端走查：96 点出清曲线从业务确认到物理设备执行
+
+```mermaid
+sequenceDiagram
+    participant MKT as 市场出清 / 调度员
+    participant TREE as 事件隔离树
+    participant SOLVER as 拆解优化求解器
+    participant RISK as 风险评分与审批
+    participant GRAPH as ExecutionGraph (DAG)
+    participant DEV as 设备与采集平面
+    participant FIELD as 现场储能/负荷设备
+
+    MKT->>TREE: 下发 96 点出清曲线事件
+    TREE->>TREE: 深拷贝主树 + 剪枝无关分支 + 标记 OLD_NODE_ID
+    TREE->>SOLVER: 按 ADJUST 能力收集目标节点
+    SOLVER-->>TREE: 生成显式 DecomposedTarget (含设备分配比例)
+    TREE->>RISK: 提交执行图并计算风险分 (影响面/功率变化/回滚覆盖)
+    alt HIGH 风险
+        RISK-->>RISK: 双人审批 + 倒计时二次确认
+    else LOW 风险
+        RISK-->>RISK: 自动放行
+    end
+    RISK->>GRAPH: 批准执行
+    GRAPH->>DEV: Wave 0: 自动注入前置模式切换 (preconditions)
+    DEV->>FIELD: 切换至远程控制模式
+    FIELD-->>DEV: 前置确认 (ON_SUCCESS)
+    GRAPH->>DEV: Wave 1: 按 deliverySemantics 适配并下发曲线
+    DEV->>FIELD: 物理执行并回传执行轨迹
+```
 
 1. **配置大于编码**：新增一个 VPP 场景（需求响应、削峰填谷、现货交易、备用、调频、储能套利）主要通过装配 `MarketConfiguration`（树模板 + 能力分布 + `ProcessConfig` 时间窗 + 算法绑定）完成。
 2. **全链路可插拔策略注册表**：拆解（平均 / 现货 / 多站利润最大化求解器：枚举、梯度下降、分段分析、遗传算法）、评估对比、市场考核惩罚规则（偏差率、阶梯惩罚、分时区间规则）、档案 UI/BO 转换与结算单模板均通过策略工厂动态扩展。

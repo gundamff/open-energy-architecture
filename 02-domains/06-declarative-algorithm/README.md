@@ -56,6 +56,16 @@ flowchart TB
 
 ## 3. 两套正交的自描述声明契约
 
+```mermaid
+erDiagram
+    AlgorithmDescriptor ||--|| ConfigSchema : "hyperparams (KV/YAML)"
+    AlgorithmDescriptor ||--o| FeatureSchema : "features (KV/YAML)"
+    AlgorithmDescriptor ||--|{ DataRequirement : "unit-aligned inputs"
+    AlgorithmDescriptor ||--|| AlgorithmManifest : "pairs causal contract"
+    AlgorithmManifest ||--|{ InfoSetRule : "anti-leakage offsets"
+    AlgorithmDescriptor ||--o{ ModelInstance : "isolated by targetId"
+```
+
 ### 3.1 发现与配置描述器（`AlgorithmDescriptor`）
 
 面向**目录发现、零代码表单渲染与标量曲线调用**：
@@ -70,6 +80,12 @@ flowchart TB
 与参数表单正交，**跨预测与优化共用**，从契约层根除机器学习在能源时序中最致命的**未来信息泄露（Lookahead Leakage）**：
 - `dataSources`：明确区分主数据源（Primary）与辅助数据源及属性规格；
 - **`infoSetRules`（因果信息集规则）**：相对目标交付日 `D` 显式声明每类数据源的角色（特征 / 标签 / 可选历史）与合法可见偏移上限/下限：
+
+```mermaid
+flowchart LR
+    D2["D-2 结算清算数据 (maxOffset = -2)"] --> D1["D-1 电网实际曲线 (maxOffset = -1)"] --> D0["D 日前披露信息 (maxOffset = 0)"] --> CUT["预测截断线"] --> DPLUS["D+1 目标交付窗口 (严禁特征越界!)"]
+```
+
   - 例如：日前市场披露信息 `≤ D (offset = 0)`；
   - 电网实际出清/实测曲线 `≤ D - 1 (offset = -1)`；
   - 结算清算数据 `≤ D - 2 (offset = -2)`。
@@ -104,9 +120,28 @@ flowchart TB
 
 1. **可组合特征管线（`FeaturePipeline`）**：通过通用 `FeatureProvider` 链式拼接日历/节假日、滞后项、多源市场与气象特征，支持按运行上下文声明的 `featureNames` 动态裁剪子集。
 2. **模型隔离与状态机**：模型严格按 **`(targetId, algorithmName)`** 租户/对象隔离，统一追踪状态机：
-   ```text
-   PENDING → TRAINING → TRAINED | FAILED | CANCELLED
-   ```
+
+```mermaid
+stateDiagram-v2
+    state "待训练 (PENDING)" as PENDING
+    state "训练中 (TRAINING)" as TRAINING
+    state "已就绪 (TRAINED)" as TRAINED
+    state "训练失败 (FAILED)" as FAILED
+    state "已取消 (CANCELLED)" as CANCELLED
+    state "免训练直用 (READY)" as READY
+
+    [*] --> PENDING : requireTraining = true
+    [*] --> READY : requireTraining = false
+    PENDING --> TRAINING : 发起训练 (本地/远程)
+    TRAINING --> TRAINED : 训练收敛并存盘
+    TRAINING --> FAILED : 训练异常
+    TRAINING --> CANCELLED : 收到 cancel 请求
+    FAILED --> TRAINING : 重新发起训练
+    CANCELLED --> TRAINING : 重新发起训练
+    TRAINED --> PENDING : 删除模型
+    READY --> [*]
+```
+
    附带版本号、训练窗口、样本量、耗时、评估指标与制品引用。无训练算法通过 `requireTraining = false` 声明并立即可用。
 3. **目录驱动评估**：评估服务直接对照 `AlgorithmDescriptor.evaluationMetrics` 校验指标合法性与参考基准语义（对比实测 `ACTUAL` 还是对比参考基线 `BASELINE_REFERENCE`），避免评估口径与模型定位错配。
 

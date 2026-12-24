@@ -21,35 +21,71 @@
 冻结两个极小的根契约：**`DeviceTemplate`**（产品/型号层）与 **`Device extends DeviceTemplate`**（实例层），然后为每个业务维度成对扩展平行的模板切面与实例切面（无菱形冲突的多继承组合）：
 
 ```mermaid
-flowchart TB
-    DT["DeviceTemplate（极简模板核心）<br/>id · name · identityCode · equipmentNo"]
-    D["Device（极简实例核心）<br/>mainId · getDeviceTemplate()"]
+classDiagram
+    class DeviceTemplate {
+        <<interface>>
+        +id
+        +name
+        +identityCode
+        +equipmentNo
+    }
+    class Device {
+        <<interface>>
+        +mainId
+        +getDeviceTemplate()
+    }
+    class TemplateBasicInfo {
+        <<interface>>
+    }
+    class DeviceBasicInfo {
+        <<interface>>
+    }
+    class TemplateThingMetadata {
+        <<interface>>
+    }
+    class DeviceThingMetadata {
+        <<interface>>
+    }
+    class DeviceStorageConfigs {
+        <<interface>>
+        +propertyStorageConfigId
+        +eventStorageConfigId
+        +functionLogStorageConfigId
+    }
+    class DeviceXxxFacet {
+        <<interface>>
+        +customDomainExtension()
+    }
+    class ProtocolSupportConfig {
+        <<interface>>
+        +connectionConfig
+        +payloadConfig
+    }
+    class DirectDeviceProtocolConfig {
+        <<interface>>
+    }
+    class GatewayDeviceProtocolConfig {
+        <<interface>>
+    }
+    class GatewaySubDeviceProtocolConfig {
+        <<interface>>
+        +parentGatewayConfigRef
+    }
 
-    subgraph TMPL_FACETS["模板切面（Product / SKU 级）"]
-        TB["TemplateBasicInfo"]
-        TT["TemplateThingMetadata"]
-        TP["TemplateProtocolConfig"]
-        TS["TemplateStorageConfigs"]
-        TTAG["TemplateTag"]
-    end
+    Device --|> DeviceTemplate
+    TemplateBasicInfo --|> DeviceTemplate
+    DeviceBasicInfo --|> TemplateBasicInfo
+    DeviceBasicInfo --|> Device
+    TemplateThingMetadata --|> DeviceTemplate
+    DeviceThingMetadata --|> TemplateThingMetadata
+    DeviceThingMetadata --|> Device
+    DeviceStorageConfigs --|> Device
+    DeviceXxxFacet --|> Device
 
-    subgraph INST_FACETS["实例切面（Device 级）"]
-        IB["DeviceBasicInfo"]
-        IT["DeviceThingMetadata"]
-        IP["DeviceProtocolConfig"]
-        IS["DeviceStorageConfigs"]
-        ITAG["DeviceTag"]
-        IEXT["DeviceXxx（任意下游业务扩展）"]
-    end
-
-    DT --> D
-    DT --> TB & TT & TP & TS & TTAG
-    D --> IB & IT & IP & IS & ITAG & IEXT
-    TB --> IB
-    TT --> IT
-    TP --> IP
-    TS --> IS
-    TTAG --> ITAG
+    DirectDeviceProtocolConfig --|> ProtocolSupportConfig
+    GatewayDeviceProtocolConfig --|> ProtocolSupportConfig
+    GatewaySubDeviceProtocolConfig --|> ProtocolSupportConfig
+    GatewaySubDeviceProtocolConfig --> GatewayDeviceProtocolConfig : "delegates"
 ```
 
 ### 2.2 零侵入下游扩展范式
@@ -82,6 +118,18 @@ flowchart TB
 
 ## 4. 与语义元数据、数据中心、计算引擎的协同
 
+```mermaid
+erDiagram
+    DeviceTemplate ||--o{ Device : "instantiates"
+    DeviceTemplate ||--|| ThingMetadata : "declares schema"
+    ThingMetadata ||--o{ AutoThingProperty : "telemetry (origin=AUTO)"
+    ThingMetadata ||--o{ ManualThingProperty : "config (origin=MANUAL)"
+    Device ||--o{ StorageBinding : "binds 3 independent configs"
+    StorageBinding }o--|| StorageConfig : "property / event / log"
+    Device ||--o{ CalculationBinding : "linked by identityCode"
+    Device }o--o{ ExternalTag : "references Structure/Dict"
+```
+
 ### 4.1 深度对齐语义元数据 + 双轴属性类型化
 
 - `ThingMetadata` 直接继承平台级 `ObjectMetadata`（同理 `ThingProperty`、`ThingFunction`、`ThingEvent` 继承对应元数据契约），因此物模型定义可无损流入数据中心注册，消除阻抗失配。
@@ -109,6 +157,28 @@ flowchart TB
 - 配合响应责任链（区分中间进度回执与终态回执）、回执去重服务以及执行步骤记录器（落入独立的函数日志存储配置）。
 
 ### 5.2 跨实例异步转同步回包桥接
+
+```mermaid
+sequenceDiagram
+    participant CALLER as 上游调用方
+    participant NODEA as 设备服务实例 A
+    participant MQ as 消息队列
+    participant ACQ as 采集与设备
+    participant NODEB as 设备服务实例 B
+    participant REDIS as Redis (状态 + Pub/Sub)
+
+    CALLER->>NODEA: 同步发起控制指令
+    NODEA->>NODEA: 注册 pending Future (executionId)
+    NODEA->>MQ: 发布下行指令消息
+    MQ->>ACQ: 投递并执行物理设备操作
+    ACQ-->>MQ: 返回异步终态回执
+    MQ-->>NODEB: 分区亲和投递给实例 B
+    NODEB->>REDIS: 写入终态载荷 (带 TTL)
+    NODEB->>REDIS: Publish 唤醒通知 (executionId)
+    REDIS-->>NODEA: 推送唤醒消息
+    NODEA->>REDIS: 读取终态载荷
+    NODEA-->>CALLER: 立即完成 Future (零轮询浪费)
+```
 
 在无状态多实例部署中，异步设备回包经常触发经典的**分区亲和难题**：
 > 实例 A 发起下行指令并持有调用方的 `CompletableFuture` 挂起等待，但消息队列将设备回包投递给了实例 B。

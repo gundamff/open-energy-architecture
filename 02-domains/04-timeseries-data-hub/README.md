@@ -16,6 +16,15 @@
 
 ## 2. 双轴正交配置与 4 元组 O(1) 路由矩阵
 
+```mermaid
+erDiagram
+    StorageConfig ||--|| ObjectMetadata : "binds schema"
+    StorageConfig ||--|| StorePolicy : "4-tuple routing"
+    StorageConfig ||--o| SaveChannelPolicy : "async MQ ingest"
+    StorageConfig ||--o{ DataSubscribeConfig : "change push"
+    StorePolicy ||--|| SubTableStrategy : "resolves shard table"
+```
+
 ### 2.1 实例级正交解耦
 
 在部署实例级别，将两个独立决策彻底解耦：
@@ -84,6 +93,26 @@ flowchart LR
 
 ## 4. 热路径核心护栏：字段级 LWW + 负缓存短路
 
+```mermaid
+flowchart TD
+    subgraph READ["读取最新值路径"]
+        RQ["请求 (businessId, fields)"] --> RC{"查询字段级热缓存"}
+        RC -->|"全部命中 (complete=true)"| RET["直接返回 (短路数据库)"]
+        RC -->|"部分未命中"| DBQ["仅回源查询缺失的 (bizId, col)"]
+        DBQ --> BF["真实值回填缓存; 仍缺失项写负缓存"]
+        BF --> RET
+    end
+
+    subgraph WRITE["写入合并策略 (LatestFieldMergePolicy)"]
+        NW["新到字段值 (candidate.ts)"] --> CHK{"比较现有缓存条目"}
+        CHK -->|"新=真实, 旧=负缓存"| OVER["覆盖为真实值"]
+        CHK -->|"新=负缓存, 旧=真实"| KEEP["忽略 (禁止负缓存覆盖真实值)"]
+        CHK -->|"同类型条目"| TS{"candidate.ts >= existing.ts?"}
+        TS -->|"是"| OVER
+        TS -->|"否 (乱序迟到)"| KEEP
+    end
+```
+
 在物联网最新值查询场景中，常见三大痛点：**部分字段上报冲刷其他字段**、**网络乱序迟到包覆盖新值**、**不存在/稀疏测点反复穿透数据库**。
 
 **解法：字段级 LWW（Last-Write-Wins）合并策略 + 负缓存短路**：
@@ -98,6 +127,16 @@ flowchart LR
 ---
 
 ## 5. 写入管线、动态 MQ 接入与数据自愈
+
+```mermaid
+flowchart LR
+    IN["API / 动态 MQ 批量入库"] --> VAL["校验并加载 StorageConfig"]
+    VAL --> FLT["按 ObjectMetadata 过滤非法列"]
+    FLT --> ROUTE["4元组 O(1) 处理器路由"]
+    ROUTE --> GRP["按目标分表分组批量落库"]
+    GRP --> LWW["更新字段级 LWW 热缓存"]
+    GRP --> PUSH["触发 DataSubscribeConfig 变更推送"]
+```
 
 - **标准化写入管线**：校验 → 加载配置契约 → 按 `ObjectMetadata` 过滤字段（防止脏列污染） → 按目标分表分组批量落库 → 触发独立的变更订阅通道（如消息队列推送）。
 - **动态消息监听生命周期**：按已注册的 `SaveChannelPolicy` 运行期动态创建、启停批量确认（batch-ack）消费容器，并配备可选的死信队列（DLQ）自动持久化毒丸消息以便重放审计。

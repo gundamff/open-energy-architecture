@@ -62,6 +62,30 @@ flowchart TB
     MKT -. "反向 SPI / 数据交换" .-> DATA
 ```
 
+### 核心业务对象关系全景（Domain Entity Map）
+
+```mermaid
+erDiagram
+    MarketConfiguration ||--o{ StructureDefinition : "binds tree template"
+    StructureDefinition ||--o{ StructureNode : "instantiates"
+    StructureNode ||--o{ AbilityBinding : "tagged with AbilityType"
+    StructureNode }o--o| Device : "references via businessId"
+
+    DeviceTemplate ||--o{ Device : "specializes"
+    DeviceTemplate ||--|| ThingMetadata : "defines capability"
+    Device ||--o{ StorageConfig : "binds property/event/log"
+    Device ||--o{ CalculationTask : "linked via identityCode"
+
+    StorageConfig ||--o{ CalculationTask : "serves stream and batch"
+    AlgorithmDescriptor ||--|| AlgorithmManifest : "pairs causal rules"
+    MarketConfiguration }o--o{ AlgorithmDescriptor : "binds forecast/solver"
+
+    MarketConfiguration ||--o{ DecomposedTarget : "event breakdown"
+    DecomposedTarget ||--|| ExecutionGraph : "builds dispatch DAG"
+    ExecutionGraph ||--o{ DownlinkCommand : "dispatches to device"
+    Device ||--o{ DownlinkCommand : "executes via chain"
+```
+
 ---
 
 ## 文档导航与分波次进度

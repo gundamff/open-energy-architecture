@@ -57,23 +57,52 @@ flowchart TB
 ## 2. 五条端到端核心数据与控制流
 
 ### 流 1：遥测上行采集与存储流（Telemetry Uplink）
-```text
-物理设备 / 第三方平台
-  → [01 采集] Connect（纯字节收发）
-  → [01 采集] Thin Codec（preprocess → FrameCodec → UplinkRouteRegistry → postprocess）
-  → [01 采集] 标准消息（Property / Event）→ Distribute 多出口隔离扇出
-  → [04 数据中心] 按 StorageConfig 4元组路由落库（行存/列存、分表）+ 写入字段级 LWW 热缓存
-  → [05 计算引擎] 动态订阅增量流，触发公式 / 连通性 / 阈值告警
+```mermaid
+sequenceDiagram
+    participant DEV as 物理设备 / 第三方平台
+    participant CONN as Connect 连接层
+    participant CODEC as Thin Codec 编解码
+    participant DIST as Distribute 多出口
+    participant DH as 时序数据中心
+    participant CALC as 声明式计算引擎
+
+    DEV->>CONN: 发送原始字节 / 批量 JSON
+    CONN->>CODEC: preprocess 快速预检与通道绑定
+    CODEC->>CODEC: FrameCodec + UplinkRouteRegistry 解码
+    CODEC->>DIST: 标准消息 (Property / Event)
+    par 主遥测链路
+        DIST->>DH: 按 StorageConfig 4元组路由落库
+        DH->>DH: 写入字段级 LWW 热缓存
+        DH-->>CALC: 增量变更流
+        CALC->>CALC: 动态订阅 + 双时钟触发 + DAG 级联
+    and 审计轨迹链路
+        DIST-->>DIST: ProcessLog Sink 独立容错写入
+    end
 ```
 
 ### 流 2：物理控制下行闭环流（Physical Control Downlink）
-```text
-[07 VPP 编排] DecomposedTarget（业务确认后生成的显式下发意图）
-  → [07 VPP 编排] ExecutionGraph DAG + deliverySemantics 适配 + 风险评分分级审批
-  → [03 设备平面] CommandOrchestrator 校验物模型与能力标签 + 去重与步骤记录
-  → [01 采集] CommandExecutionService → 5阶段不可变流水线（preEncode→encode→postEncode→route→send）
-  → [01 采集] CommandChain 状态机（单设备互斥 / FIFO / 步级超时重试 / 脱敏报文轨迹）
-  → 异步回包经 [03 设备平面] Redis 状态 + Pub/Sub 唤醒（跨节点异步转同步）完成闭环
+```mermaid
+sequenceDiagram
+    participant MKT as 市场事件 / 调度员
+    participant VPP as VPP 编排层
+    participant DEVSVC as 设备资产与指令平面
+    participant REDIS as 共享状态 + Pub/Sub
+    participant ACQ as 采集与控制平面
+    participant DEV as 物理设备
+
+    MKT->>VPP: 触发出清 / 调控事件
+    VPP->>VPP: 克隆剪枝事件隔离树 -> 拆解生成 DecomposedTarget
+    VPP->>VPP: ExecutionGraph + deliverySemantics + 风险分级审批
+    VPP->>DEVSVC: 提交已批准指令
+    DEVSVC->>DEVSVC: 实例 A 校验物模型并挂起 Future
+    DEVSVC->>ACQ: 下行请求 (DownlinkCommandRequest)
+    ACQ->>ACQ: 5阶段流水线 + CommandChain 单设备互斥/排队
+    ACQ->>DEV: 发送协议指令帧 (多步握手/重试)
+    DEV-->>ACQ: 返回执行回执
+    ACQ-->>DEVSVC: 异步回执路由至实例 B
+    DEVSVC->>REDIS: 实例 B 写入终态并发布唤醒事件
+    REDIS-->>DEVSVC: 实例 A 收到唤醒并完成 Future
+    DEVSVC-->>VPP: 返回最终执行结果
 ```
 
 ### 流 3：声明式实时计算与历史补算流（Stream & Batch Compute）

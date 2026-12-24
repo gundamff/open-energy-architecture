@@ -28,6 +28,18 @@
 
 ### 2.2 四切面组合与多对多指标复用
 
+```mermaid
+erDiagram
+    ObjectMetadata ||--o{ MetadataRelation : "links"
+    MetadataRelation }o--|| PropertyMetadata : "OBJECT_ATTRIBUTE"
+    MetadataRelation }o--|| FunctionMetadata : "OBJECT_METHOD"
+    ObjectMetadata ||--o{ EventMetadata : "emits"
+    ObjectMetadata }o--o{ TagGroup : "classifies"
+    PropertyMetadata }o--|| DataType : "closed-world type"
+    PropertyMetadata }o--o| ValueUnit : "physical unit"
+    ValueUnit }o--|| UnitCategory : "belongs to"
+```
+
 - 每个对象模型由 4 个正交切面组合：**Properties（属性）+ Functions（方法）+ Events（事件）+ TagGroups（关联结构标签组）**，并支持嵌套对象与数组类型。
 - 持久化层通过带类型与顺序的多对多关系表复用标准属性定义（如 `有功功率`、`SOC`、`电压` 只需定义一次名称、精度、量纲与上下限，被海量设备与业务对象共同引用，杜绝拷贝粘贴造成语义漂移）。
 
@@ -72,6 +84,26 @@ flowchart TB
 
 ### 3.1 混合持久化引擎（各司其职）
 
+```mermaid
+flowchart TD
+    REQ["Schema Hub 读写与建模请求"]
+    STATIC["静态元表 (Definition / Instance / NodeVersion)"]
+    DDL["运行期动态 DDL (建表 / 加列 / 索引)"]
+    DML["运行期动态 DML (节点 CRUD)"]
+
+    ORM["ORM 强类型映射 + 软删除"]
+    CACHE["正结果 Schema 缓存 (仅缓存 true)"]
+    SELF["自愈 DDL 检查 (缺失则惰性创建)"]
+    DSL["无代码生成 SQL DSL 构建器"]
+    VALID["标识符正则 + 固定列/元数据列双白名单"]
+    JDBC["参数化 JDBC + Map 记录"]
+
+    REQ --> STATIC --> ORM
+    REQ --> DDL --> CACHE
+    CACHE -->|"未命中"| SELF --> DSL
+    REQ --> DML --> VALID --> JDBC
+```
+
 单一持久化技术很难兼顾“静态元表强类型”与“动态业务表运行期扩展”，因此采用三层混合策略：
 1. **静态元表**（Definition / Instance / NodeVersion）→ **ORM**：享受强类型映射、软删除与事务便利。
 2. **运行期动态 DDL**（建表 / 加列 / 删列 / 探测表存在）→ **无代码生成的类型安全 SQL DSL 构建器**：根据 `PropertyMetadata` 逻辑类型映射目标数据库列类型，彻底杜绝原始 SQL 字符串拼接。
@@ -96,6 +128,31 @@ flowchart TB
 ---
 
 ## 4. 多视角拓扑设计模式
+
+```mermaid
+flowchart LR
+    subgraph ENTITIES["独立业务实体 (单一事实源)"]
+        E_STA["场站实体 sta-88"]
+        E_ESS["储能设备 dev-ess-01"]
+    end
+
+    subgraph V1["视角 1 · 组织管理树"]
+        O1["集团节点"] --> O2["华东公司"] --> O3["指针: sta-88"]
+    end
+
+    subgraph V2["视角 2 · 电气计量树"]
+        T1["并网点母线"] --> T2["指针: sta-88"] --> T3["指针: dev-ess-01"]
+    end
+
+    subgraph V3["视角 3 · VPP 聚合视图"]
+        VPP1["聚合组合"] --> Q1["QuoteNode 符号挂载 (引用 V1 子树)"]
+    end
+
+    O3 -. "businessId 指针" .-> E_STA
+    T2 -. "businessId 指针" .-> E_STA
+    T3 -. "businessId 指针" .-> E_ESS
+    Q1 -. "跨结构引用 (零副本)" .-> O2
+```
 
 1. **外部指针解耦**：节点绝不复制设备/站点/客户完整档案，仅保存轻量外键坐标 `(mainId, businessId, businessType, businessIdPath)`。同一台设备可同时存在于组织树、地理树、电气拓扑树与 VPP 聚合树中。
 2. **受约束的树文法**：蓝图在节点类型定义上预先声明 `canRoot` 与 `allowedChildTypes`，在写入前即阻断非法父子嵌套（例如防止把场站挂到电表之下）。

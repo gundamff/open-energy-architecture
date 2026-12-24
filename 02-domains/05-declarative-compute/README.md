@@ -14,6 +14,17 @@
 
 ## 2. 四阶段正交声明原语（`CalculationTask`）
 
+```mermaid
+erDiagram
+    CalculationTask ||--|{ ParamDataSource : "declares inputs"
+    ParamDataSource ||--o| StreamingAccess : "real-time source"
+    ParamDataSource ||--o| BatchAccess : "backfill source"
+    CalculationTask ||--|| TriggerPolicy : "decouples trigger"
+    CalculationTask ||--|| TransformOperator : "stateless transform"
+    CalculationTask ||--|{ SinkConfig : "multi-sink output"
+    CalculationTask ||--o{ TaskDependencyEdge : "auto-derived DAG"
+```
+
 上层业务无需编写管道代码，只需向计算引擎注册一份可序列化的任务蓝图：
 
 ```text
@@ -67,6 +78,31 @@ flowchart TB
 - **运行期护栏**：衍生公式输出若存在下游依赖，经重注入器重新进入触发总线，并携带**跳数计数器（`maxHop`，如 16）**作为运行时死循环断路器。
 
 ### 4.2 同一条路径的历史补算复跑
+
+```mermaid
+sequenceDiagram
+    participant CALLER as 运维 / 上游服务
+    participant RECOMP as TaskRecomputeService
+    participant ROUTER as 统一 TaskRouter
+    participant OP as 无状态 4阶段算子
+    participant DH as 时序数据中心
+    participant REINJ as 级联重注入器
+
+    CALLER->>RECOMP: 发起历史补算 [start, end]
+    RECOMP->>RECOMP: 校验全部输入已声明 access.batch
+    loop 按任务周期切片时间窗口
+        RECOMP->>ROUTER: 派发切片 (附带窗口头信息)
+        ROUTER->>DH: 按批源读取切片输入
+        ROUTER->>OP: 执行与实时流完全相同的算子链
+        OP->>DH: 写回衍生计算结果
+        opt 存在下游依赖任务
+            OP->>REINJ: 检查 hop < maxHop
+            REINJ-->>ROUTER: 触发下游重算 (防死循环断路)
+        end
+        RECOMP-->>CALLER: 流式回传切片进度 (StreamObserver)
+    end
+```
+
 - 补算前校验所有输入均已声明 `access.batch`；
 - 按任务的周期粒度（或出口存储粒度）将 `[start, end]` 切分为有序时间窗；
 - 将每个切片送入**与实时流完全相同的 `TaskRouter` 与算子链**，并附带切片窗口头信息；
@@ -95,6 +131,23 @@ flowchart TB
 - 超过最大重试次数后携带兜底默认值强制派发，确保整条流水线**永不卡死**。
 
 ### 5.5 毒丸隔离 vs. 迟滞水位背压
+
+```mermaid
+flowchart TD
+    MSG["拉取到输入消息"] --> PARSE{"反序列化与类型校验"}
+    PARSE -->|"畸形 / 毒丸消息"| DLQ["写入 DLQ 死信库"] --> ACK1["立即 ACK (防分区卡死)"]
+    PARSE -->|"正常消息"| LATE{"周期公式是否缺迟到输入?"}
+    LATE -->|"缺且未超重试次数"| ZSET["推入 Redis ZSET 宽限延迟队列"] --> CLAIM["多实例原子 ZREM 到期抢占"]
+    LATE -->|"超重试次数"| FALLBACK["携兜底默认值强制派发"]
+    LATE -->|"齐备 / 非周期任务"| LANE{"投递至有界隔离通道"}
+    CLAIM --> LANE
+    FALLBACK --> LANE
+    LANE -->|"通道未满"| EXEC["执行算子并 ACK"]
+    LANE -->|"达高水位 (80%)"| PAUSE["绝不 ACK / 绝不进 DLQ -> NACK 并暂停消费容器"]
+    PAUSE --> POLL["独立定时轮询器监控水位"]
+    POLL -->|"回落低水位 (50%)"| RESUME["自动恢复消费容器"]
+```
+
 严格区分两类截然不同的故障，采取相反的 ACK 策略：
 
 | 故障类型 | 判定特征 | 正确动作 | 原因 |
